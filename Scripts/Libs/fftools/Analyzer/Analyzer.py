@@ -26,6 +26,34 @@ class _ParseHelper() :
         except (TypeError, ValueError):
             return 0.0
 
+class ImageAnalyzer:
+    def __init__(self, file_path: Union[str, Path], track : int = 0):
+        if isinstance(file_path, str) : 
+            file_path = Path(file_path)
+
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v", "error",
+                "-select_streams", "v:0",
+                "-show_entries", "stream=width,height",
+                "-of", "json",
+                file_path
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            encoding='utf-8'
+        )
+
+        #This is faster than parsing CSV (A bit faster than VAnalyzer)
+        data = json.loads(result.stdout) 
+        stream = data["streams"][0]
+        _ph = _ParseHelper()
+
+        self.width = _ph.safe_int(stream.get("width"))
+        self.height = _ph.safe_int(stream.get("height"))
+
 class VAnalyzer() :
     '''A fully self contained Video Analyzer'''
     def __init__(self, file_path: Union[str, Path], track : int = 0):

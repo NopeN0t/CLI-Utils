@@ -1,7 +1,7 @@
 from .Runner import RunFFmpeg, RunFFprobe, LogLevel
 from .FFmpegCheck import ffmpeg_Check
 from .Functions import ConvertTime, log
-from .Analyzer import VAnalyzer, AAnalyzer, Comparator 
+from .Analyzer import ImageAnalyzer, VAnalyzer, AAnalyzer, Comparator
 
 __all__ = [
     #Runner
@@ -14,5 +14,5 @@ __all__ = [
     "ConvertTime", "log",
 
     #Analyzers
-    "VAnalyzer", "AAnalyzer", "Comparator"
+    "ImageAnalyzer", "VAnalyzer", "AAnalyzer", "Comparator"
 ]
