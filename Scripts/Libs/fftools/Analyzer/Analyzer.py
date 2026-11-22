@@ -35,7 +35,7 @@ class ImageAnalyzer:
             [
                 "ffprobe",
                 "-v", "error",
-                "-select_streams", "v:0",
+                "-select_streams", f"v:{track}",
                 "-show_entries", "stream=width,height",
                 "-of", "json",
                 file_path
@@ -53,6 +53,7 @@ class ImageAnalyzer:
 
         self.width = _ph.safe_int(stream.get("width"))
         self.height = _ph.safe_int(stream.get("height"))
+        self.megapixel = round((self.width * self.height) / 100000, 2)
 
 class VAnalyzer() :
     '''A fully self contained Video Analyzer'''
