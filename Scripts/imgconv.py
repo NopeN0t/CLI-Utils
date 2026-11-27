@@ -59,7 +59,7 @@ def Main() :
     parser.add_argument("input_paths", nargs="+", type=str, help="File/Path to process")
     parser.add_argument("-r", "--recursive", action="store_true", help="Enable Recursive Search")
     parser.add_argument("-f", "--format", required=True, choices=Supports.formats(), help="Supported Formats (Encoder must exists)")
-    parser.add_argument("-p", "--preset", type=ProgramPresets, choices=ProgramPresets.Presets(), default=ProgramPresets.Default, help="Preset for encoder")
+    parser.add_argument("-p", "--preset", type=str, choices=ProgramPresets.Presets(), default=ProgramPresets.Default, help="Preset for encoder")
     parser.add_argument("-k", "--keep", action="store_true", help="Keep original files")
     parser.add_argument("-is", "--ignore_size", action="store_true", help="Keep converted results if output is bigger")
     parser.add_argument("-t", "--threads", type=int, 
