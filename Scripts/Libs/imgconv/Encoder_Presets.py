@@ -40,6 +40,10 @@ class Encoder_Presets(Enum):
         "cjxl",
         ("-e", "10", "-d", "0", "--container=1", "--lossless_jpeg=1")
     )
+    JXL_Lowres = EncoderPreset(
+        "cjxl",
+        ("-e", "10", "-d", "1.5", "--container=1", "--lossless_jpeg=0")
+    )
     WEBP_Default = EncoderPreset(
         "cwebp",
         ("-q", "85", "-m", "6", "-mt", "-metadata", "all")
@@ -51,6 +55,10 @@ class Encoder_Presets(Enum):
     WEBP_Transcode = EncoderPreset(
         "cwebp",
         ("-z", "9", "-m", "6", "-mt", "-metadata", "all")
+    )
+    WEBP_Lowres = EncoderPreset(
+        "cwebp",
+        ("-q", "78", "-m", "6", "-mt", "-metadata", "all", "-sharp_yuv")
     )
 
     @classmethod

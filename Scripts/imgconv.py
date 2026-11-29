@@ -1,10 +1,11 @@
 # Existing Libs
 from argparse import ArgumentParser, ArgumentDefaultsHelpFormatter
 from multiprocessing import cpu_count
-from typing import Any, Union
+from collections import namedtuple
 from pathlib import Path
-import sys
+from typing import Any
 import time
+import sys
 
 # Custom Libs
 from Functions.helpers import Alert, ConvertTime, SizeToStr
@@ -31,6 +32,7 @@ from Frontend.imgconv import (
 
 PROGRAM = "imgconv"
 LOCAL_PATH = GetUserDataDir(PROGRAM)
+FileResult = namedtuple("FileResult", "output before after")
 
 
 def log(msg: str, Color=CC.RESET) -> None:
@@ -53,9 +55,8 @@ def Get_Arguments() -> dict[str, Any]:
     parser.add_argument(
         "-p",
         "--preset",
-        type=str,
         choices=ProgramPresets.Presets(),
-        default=ProgramPresets.Default,
+        default=ProgramPresets.Default.name.lower(),
         help="Preset for encoder",
     )
     parser.add_argument(
@@ -78,19 +79,10 @@ def Get_Arguments() -> dict[str, Any]:
         "--threads",
         type=int,
         metavar="THREADS",
-        default=(
-            cpu_count() - 2 if cpu_count() > 2 else 1
-        ),  # Left threads unused to prevent global OS lag
+        default=max(1, cpu_count() - 2),  # Left threads unused to prevent global OS lag
         help="Maximum number of parallelism, Default = Max threads - 2",
     )
     return vars(parser.parse_args())
-
-
-def get_Model(path: Union[Path, str]) -> RamModel:
-    res = RamModel()
-    if Path.exists(path):
-        res.load(path)
-    return res
 
 
 def process_file(
@@ -130,7 +122,7 @@ def process_file(
     except Exception as e:
         log(f"Failed processing {path} {e}", CC.RED)
 
-    return TaskExecutionResult((output, before, after), max_ram)
+    return TaskExecutionResult(FileResult(output, before, after), max_ram)
 
 
 def Main():
@@ -139,12 +131,7 @@ def Main():
     if not Supports.check_format(args["format"]) or not exiftool_Check(False):
         raise FileNotFoundError(f"{CC.FATAL}Tool not found")
 
-    # Ensure preset is correct
-    preset_str = (
-        args["preset"]
-        if isinstance(args["preset"], str)
-        else args["preset"].name.lower()
-    )
+    preset_str = args["preset"]
 
     # Setup Process
     PRESET = Encoder_Presets.get_preset(args["format"], preset_str)
@@ -154,8 +141,10 @@ def Main():
     PROCESESD = 0
 
     # Setup Task Dispatcher and RAM model
-    MODEL_PATH = Path.joinpath(LOCAL_PATH, f"{args["format"]}_{preset_str}.json")
-    MODEL = get_Model(MODEL_PATH)
+    MODEL_PATH = LOCAL_PATH / f"{args["format"]}_{preset_str}.json"
+    MODEL = RamModel()
+    if MODEL_PATH.exists():
+        MODEL.load(MODEL_PATH)
     DP = Dispatcher(MODEL, ram_budget_mb=args["max_ram"], max_workers=args["threads"])
 
     log(f"Images found : {len(PATHS)}", CC.INFO)
@@ -174,10 +163,9 @@ def Main():
 
     # Executing Tasks
     for _ in DP.run():
-        print(_)
-        if _.result[2] != -1:
-            BAS_SIZE += _.result[1]
-            RES_SIZE += _.result[2]
+        if _.result.after != -1:
+            BAS_SIZE += _.result.before
+            RES_SIZE += _.result.after
             PROCESESD += 1
 
     # Save model for future use
