@@ -205,8 +205,11 @@ def main() :
     OPT_SIZE["total"] += OPT_SIZE["jpg"] + OPT_SIZE["png"] + OPT_SIZE["webp"]
     log(f"Total Files : {FILES['total']}", CC.YELLOW)
     log(f"PNG {len(FILES['png'])} : JPG {len(FILES['jpg'])} : WEBP (lossless) {len(FILES['webp'])}", CC.YELLOW)
-    log(f"Space Saved : {SizeToStr(OPT_SIZE['total'])} / {SizeToStr(BASE_SIZE['total'])} "
-        f"({SizeToStr(BASE_SIZE['total'] - OPT_SIZE['total'])} : {round((OPT_SIZE['total'] / BASE_SIZE['total'])*100, 4)}%)", CC.YELLOW)
+    if BASE_SIZE['total'] > 0 :
+        log(f"Space Saved : {SizeToStr(OPT_SIZE['total'])} / {SizeToStr(BASE_SIZE['total'])} "
+            f"({SizeToStr(BASE_SIZE['total'] - OPT_SIZE['total'])} : {round((OPT_SIZE['total'] / BASE_SIZE['total'])*100, 4)}%)", CC.YELLOW)
+    else :
+        log("Space Saved : n/a (no image was processed)", CC.YELLOW)
 
 if __name__ == "__main__":
     try :
