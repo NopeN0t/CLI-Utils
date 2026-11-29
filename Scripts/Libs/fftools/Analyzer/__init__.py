@@ -1,7 +1,10 @@
-from .Analyzer import VAnalyzer, AAnalyzer
+from .Analyzer import VAnalyzer, AAnalyzer, ImageAnalyzer
 from .Comparator import Comparator
 
 __all__ = [
+    #Image Analizer
+    "ImageAnalyzer",
+
     #Video Analizer
     "VAnalyzer",
 

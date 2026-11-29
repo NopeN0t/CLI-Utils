@@ -1,117 +1,211 @@
-#Existing Libs
+# Existing Libs
 from argparse import ArgumentParser, ArgumentDefaultsHelpFormatter
-from multiprocessing import Pool, cpu_count
+from multiprocessing import cpu_count
+from typing import Any, Union
 from pathlib import Path
-import subprocess
 import sys
 import time
 
-#Custom Libs
+# Custom Libs
 from Functions.helpers import Alert, ConvertTime, SizeToStr
-from Libs.imgconv import Supports, exiftool_Check, Encoder_Presets, EncoderPreset, ProgramPresets
+from Libs.UserData import GetUserDataDir
+from Libs.fftools import ImageAnalyzer
+from Libs.imgconv import (
+    Supports,
+    exiftool_Check,
+    Encoder_Presets,
+    EncoderPreset,
+    ProgramPresets,
+)
 from Colors.ConsoleColors import ConsoleColors as CC
-from Functions.Image_Locator import LocateImages #This does image checking too
+from Functions.Image_Locator import LocateImages  # This does image checking too
 from Functions.MetaDupe import MetaDupe_Image
 
-PROGRAM = "imgconv"
+# Frontend specfic for this program
+from Frontend.imgconv import (
+    RamModel,
+    Dispatcher,
+    TaskExecutionResult,
+    RunMonitoredProcess,
+)
 
-def log(msg : str, Color = CC.RESET) -> None :
+PROGRAM = "imgconv"
+LOCAL_PATH = GetUserDataDir(PROGRAM)
+
+
+def log(msg: str, Color=CC.RESET) -> None:
     print(f"{Color}[{PROGRAM}] {msg}{CC.RESET}")
 
-def process_file(task : tuple[Path, EncoderPreset, str, bool, bool]) -> tuple[Path, int, int] :
+
+def Get_Arguments() -> dict[str, Any]:
+    parser = ArgumentParser(formatter_class=ArgumentDefaultsHelpFormatter)
+    parser.add_argument("input_paths", nargs="+", type=str, help="File/Path to process")
+    parser.add_argument(
+        "-r", "--recursive", action="store_true", help="Enable Recursive Search"
+    )
+    parser.add_argument(
+        "-f",
+        "--format",
+        required=True,
+        choices=Supports.formats(),
+        help="Supported Formats (Encoder must exists)",
+    )
+    parser.add_argument(
+        "-p",
+        "--preset",
+        type=str,
+        choices=ProgramPresets.Presets(),
+        default=ProgramPresets.Default,
+        help="Preset for encoder",
+    )
+    parser.add_argument(
+        "-R",
+        "--max_ram",
+        type=int,
+        metavar="MB",
+        default=None,
+        help="Max RAM allowed to use in MB (Default to 75 percent of avalible RAM)",
+    )
+    parser.add_argument("-k", "--keep", action="store_true", help="Keep original files")
+    parser.add_argument(
+        "-is",
+        "--ignore_size",
+        action="store_true",
+        help="Keep converted results if output is bigger",
+    )
+    parser.add_argument(
+        "-t",
+        "--threads",
+        type=int,
+        metavar="THREADS",
+        default=(
+            cpu_count() - 2 if cpu_count() > 2 else 1
+        ),  # Left threads unused to prevent global OS lag
+        help="Maximum number of parallelism, Default = Max threads - 2",
+    )
+    return vars(parser.parse_args())
+
+
+def get_Model(path: Union[Path, str]) -> RamModel:
+    res = RamModel()
+    if Path.exists(path):
+        res.load(path)
+    return res
+
+
+def process_file(
+    task: tuple[Path, EncoderPreset, str, bool, bool],
+) -> TaskExecutionResult:
     path, preset, fmt, keep, ignore_size = task
     before = path.stat().st_size
     after = -1
+    output = path.with_suffix(f".{fmt}")
+    max_ram = 0
 
-    try :
-        output = path.with_suffix(f".{fmt}")
+    try:
         log(f"  Processing {path}")
 
-        subprocess.run(
-             preset.command(path,output),
-             check=True,
-             stdin=subprocess.DEVNULL,
-             stdout=subprocess.DEVNULL,
-             stderr=subprocess.PIPE
-        )
+        result, max_ram = RunMonitoredProcess(preset.command(path, output))
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"{preset.encoder} exited with code {result.returncode}\n"
+                f"{result.stderr.strip()}"
+            )
 
-        if MetaDupe_Image(path,output).exitcode != 0 :
-             log(f"Failed to duplicate metadata of {path}", CC.BLUE)
+        if MetaDupe_Image(path, output).exitcode != 0:
+            log(f"Failed to duplicate metadata of {path}", CC.BLUE)
 
         after = output.stat().st_size
 
-        #Prevent larger output
-        if after > before :
-            log("Output is larger than original file",CC.INFO)
-            if not ignore_size :
-                output.unlink() #This make output nolonger exists
-        
-        if not keep and output.exists() :
+        # Prevent larger output
+        if after > before:
+            log("Output is larger than original file", CC.INFO)
+            if not ignore_size:
+                output.unlink()  # This make output nolonger exists
+                after = -1  # Don't count deleted output as a success
+
+        if not keep and output.exists():
             path.unlink()
 
-    except Exception as e :
+    except Exception as e:
         log(f"Failed processing {path} {e}", CC.RED)
 
-    return (output, before, after)
+    return TaskExecutionResult((output, before, after), max_ram)
 
-def Main() :    
-    parser = ArgumentParser(formatter_class= ArgumentDefaultsHelpFormatter)
-    parser.add_argument("input_paths", nargs="+", type=str, help="File/Path to process")
-    parser.add_argument("-r", "--recursive", action="store_true", help="Enable Recursive Search")
-    parser.add_argument("-f", "--format", required=True, choices=Supports.formats(), help="Supported Formats (Encoder must exists)")
-    parser.add_argument("-p", "--preset", type=ProgramPresets, choices=ProgramPresets.Presets(), default=ProgramPresets.Default, help="Preset for encoder")
-    parser.add_argument("-k", "--keep", action="store_true", help="Keep original files")
-    parser.add_argument("-is", "--ignore_size", action="store_true", help="Keep converted results if output is bigger")
-    parser.add_argument("-t", "--threads", type=int, 
-                        default=cpu_count() - 2 if cpu_count() > 2 else 1, #Left threads unused to prevent global OS lag
-                        help="Maximum number of parallelism, Default = Max threads - 2")
-    global args
-    args = parser.parse_args()
-    del parser
 
-    if not Supports.check_format(args.format) or not exiftool_Check(False) :
-         raise FileNotFoundError(f"{CC.FATAL}Tool not found")
+def Main():
+    args = Get_Arguments()
+
+    if not Supports.check_format(args["format"]) or not exiftool_Check(False):
+        raise FileNotFoundError(f"{CC.FATAL}Tool not found")
 
     # Ensure preset is correct
-    preset_str = args.preset if isinstance(args.preset, str) else args.preset.name.lower()
-        
+    preset_str = (
+        args["preset"]
+        if isinstance(args["preset"], str)
+        else args["preset"].name.lower()
+    )
+
     # Setup Process
-    PRESET = Encoder_Presets.get_preset(args.format, preset_str)
-    PATHS = LocateImages(args.input_paths, args.recursive)
+    PRESET = Encoder_Presets.get_preset(args["format"], preset_str)
+    PATHS = LocateImages(args["input_paths"], args["recursive"])
     BAS_SIZE = 0
     RES_SIZE = 0
     PROCESESD = 0
-    log(f"Images found : {len(PATHS)}", CC.INFO)
-    log(f"Converting to {args.format} using {preset_str} preset", CC.INFO)
 
-    tasks = [
-         (path, PRESET, args.format, args.keep, args.ignore_size)
-         for path in PATHS
-    ]
+    # Setup Task Dispatcher and RAM model
+    MODEL_PATH = Path.joinpath(LOCAL_PATH, f"{args["format"]}_{preset_str}.json")
+    MODEL = get_Model(MODEL_PATH)
+    DP = Dispatcher(MODEL, ram_budget_mb=args["max_ram"], max_workers=args["threads"])
+
+    log(f"Images found : {len(PATHS)}", CC.INFO)
+    log(f"Converting to {args["format"]} using {preset_str} preset", CC.INFO)
+
+    # Generating Tasks
+    for path in PATHS:
+        DP.add_task(
+            process_file,
+            [(path, PRESET, args["format"], args["keep"], args["ignore_size"])],
+            megapixels=ImageAnalyzer(path).megapixel,
+            name=path.name,
+        )
 
     log(f"n>> {PRESET.encoder} {" ".join(PRESET.params)}", CC.RED)
 
-    with Pool(args.threads) as pool :
-        for _ in pool.imap_unordered(process_file, tasks) :
-            if(_[2] != -1) :
-                BAS_SIZE += _[1]
-                RES_SIZE += _[2]
-                PROCESESD += 1
-    log(f"Processed {PROCESESD}/{len(PATHS)} images",CC.YELLOW)
-    log(f"Space Saved : {SizeToStr(RES_SIZE)}/{SizeToStr(BAS_SIZE)} ({SizeToStr(BAS_SIZE - RES_SIZE)} : {round((RES_SIZE / BAS_SIZE)*100, 4)}%)", CC.YELLOW)
+    # Executing Tasks
+    for _ in DP.run():
+        print(_)
+        if _.result[2] != -1:
+            BAS_SIZE += _.result[1]
+            RES_SIZE += _.result[2]
+            PROCESESD += 1
 
+    # Save model for future use
+    MODEL.save(MODEL_PATH)
+
+    log(f"Processed {PROCESESD}/{len(PATHS)} images", CC.YELLOW)
+    if BAS_SIZE > 0:
+        log(
+            f"Space Saved : {SizeToStr(RES_SIZE)}/{SizeToStr(BAS_SIZE)} ({SizeToStr(BAS_SIZE - RES_SIZE)} : {round((RES_SIZE / BAS_SIZE)*100, 4)}%)",
+            CC.YELLOW,
+        )
+    else:
+        log("Space Saved : n/a (no image was successfully processed)", CC.YELLOW)
 
 
 if __name__ == "__main__":
-    try :
+    try:
         START = time.perf_counter()
         Main()
         sys.exit(0)
-    except KeyboardInterrupt :
+    except KeyboardInterrupt:
         sys.exit(-1)
     except Exception as e:
         log(f"An error has occored\n{e}")
         sys.exit(-1)
-    finally :
-        log(f"Time Taken (Menuing Counts) Time taken {ConvertTime(START, time.perf_counter())}", CC.YELLOW)
+    finally:
+        log(
+            f"Time Taken (Menuing Counts) Time taken {ConvertTime(START, time.perf_counter())}",
+            CC.YELLOW,
+        )
         Alert()

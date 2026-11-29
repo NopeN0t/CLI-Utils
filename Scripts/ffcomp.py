@@ -255,7 +255,8 @@ def Main():
             raise KeyboardInterrupt
         finally :
             print(f"\033[38;5;46m[ffcomp] Processed {F_COUNT} / {F_TOTAL}\033[0m")
-            print(f"\033[38;5;46m[ffcomp] File Size {SizeToStr(sum(RES))} / {SizeToStr(sum(SRC))} ({SizeToStr(sum(SRC) - sum(RES))} : {round((sum(RES)/sum(SRC))*100, 2)}%)\033[0m")
+            if sum(SRC) > 0 :
+                print(f"\033[38;5;46m[ffcomp] File Size {SizeToStr(sum(RES))} / {SizeToStr(sum(SRC))} ({SizeToStr(sum(SRC) - sum(RES))} : {round((sum(RES)/sum(SRC))*100, 2)}%)\033[0m")
     else : #Single file mode
         res = process_video(INPUT_PATH, a_preset, v_preset, optimize, args, target)
         Is_Bigger(INPUT_PATH, res)

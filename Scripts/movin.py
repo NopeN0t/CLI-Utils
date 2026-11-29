@@ -184,11 +184,11 @@ if __name__ == "__main__":
     try:
         main()
         sys.exit(0)
-    # except KeyboardInterrupt:
-    #     sys.exit(1)
-    # except Exception as e:
-    #     print(f"[{PROGRAM}] An error has occored\n{e}{CC.RESET}")
-    #     sys.exit(-1)
+    except KeyboardInterrupt:
+        sys.exit(1)
+    except Exception as e:
+        print(f"[{PROGRAM}] An error has occored\n{e}{CC.RESET}")
+        sys.exit(-1)
     finally:
         print(f"{CC.YELLOW}[{PROGRAM}] All done...{CC.RESET}")
         Alert()
