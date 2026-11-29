@@ -53,7 +53,7 @@ class ImageAnalyzer:
 
         self.width = _ph.safe_int(stream.get("width"))
         self.height = _ph.safe_int(stream.get("height"))
-        self.megapixel = round((self.width * self.height) / 100000, 2)
+        self.megapixel = round((self.width * self.height) / 1000000, 2)
 
 class VAnalyzer() :
     '''A fully self contained Video Analyzer'''
