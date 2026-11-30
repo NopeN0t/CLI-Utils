@@ -30,6 +30,9 @@ from Frontend.imgconv import (
     RunMonitoredProcess,
 )
 
+# External Lib
+from tqdm import tqdm
+
 PROGRAM = "imgconv"
 LOCAL_PATH = GetUserDataDir(PROGRAM)
 FileResult = namedtuple("FileResult", "output before after")
@@ -151,7 +154,7 @@ def Main():
     log(f"Converting to {args["format"]} using {preset_str} preset", CC.INFO)
 
     # Generating Tasks
-    for path in PATHS:
+    for path in tqdm(PATHS, desc="Generating Tasks", total=len(PATHS)):
         DP.add_task(
             process_file,
             [(path, PRESET, args["format"], args["keep"], args["ignore_size"])],
