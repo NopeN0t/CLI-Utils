@@ -1,10 +1,14 @@
 import os, subprocess, sys, argparse, time
 from Functions.helpers import Union, Path, SizeToStr, ConvertTime, Alert, InputPath, ImgCorrect, ImgCheck, IMG_CORRECTOR
 from Colors.ConsoleColors import ConsoleColors as CC
+from Functions.MetaDupe import MetaDupe_Image
 from multiprocessing import Pool, cpu_count
 from tqdm import tqdm
+
+
 PROGRAM = "imgopt"
 WORKERS = cpu_count() - 2 if cpu_count() > 2 else 1 #Left threads unused to prevent global OS lag
+
 #External Programs
 #Functions.helpers.py
 #Colors.ConsoleColors.py
@@ -191,6 +195,10 @@ def main() :
             for _ in tqdm(FILES["webp"], "WEBP Phase 1", len(FILES["webp"]), unit="files") :
                 tmp = _ + ".tmp.webp"
                 subprocess.run(["cwebp", "-lossless", "-z", "9", "-m", "6", "-metadata all", _, "-o", tmp],stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                dupe_res = MetaDupe_Image(_, tmp)
+                if dupe_res.exitcode != 0 :
+                    log(f"Failed to duplicate metadata {dupe_res.stderr}")
+                    
                 if os.path.exists(tmp):
                     if os.path.getsize(tmp) < os.path.getsize(_):
                         os.replace(tmp, _)  # atomic replace
