@@ -37,8 +37,12 @@ PROGRAM = "imgconv"
 LOCAL_PATH = GetUserDataDir(PROGRAM)
 FileResult = namedtuple("FileResult", "output before after")
 
+SILENT = False
 
-def log(msg: str, Color=CC.RESET) -> None:
+
+def log(msg: str, Color=CC.RESET, force: bool = False) -> None:
+    if SILENT and not force:
+        return
     print(f"{Color}[{PROGRAM}] {msg}{CC.RESET}")
 
 
@@ -85,6 +89,12 @@ def Get_Arguments() -> dict[str, Any]:
         default=max(1, cpu_count() - 2),  # Left threads unused to prevent global OS lag
         help="Maximum number of parallelism, Default = Max threads - 2",
     )
+    parser.add_argument(
+        "-s",
+        "--silent",
+        action="store_true",
+        help="Suppress console output (errors still shown)",
+    )
     return vars(parser.parse_args())
 
 
@@ -108,7 +118,7 @@ def process_file(
             )
 
         if MetaDupe_Image(path, output).exitcode != 0:
-            log(f"Failed to duplicate metadata of {path}", CC.BLUE)
+            log(f"Failed to duplicate metadata of {path}", CC.BLUE, force=True)
 
         after = output.stat().st_size
 
@@ -123,13 +133,15 @@ def process_file(
             path.unlink()
 
     except Exception as e:
-        log(f"Failed processing {path} {e}", CC.RED)
+        log(f"Failed processing {path} {e}", CC.RED, force=True)
 
     return TaskExecutionResult(FileResult(output, before, after), max_ram)
 
 
 def Main():
+    global SILENT
     args = Get_Arguments()
+    SILENT = args["silent"]
 
     if not Supports.check_format(args["format"]) or not exiftool_Check(False):
         raise FileNotFoundError(f"{CC.FATAL}Tool not found")
@@ -154,7 +166,7 @@ def Main():
     log(f"Converting to {args["format"]} using {preset_str} preset", CC.INFO)
 
     # Generating Tasks
-    for path in tqdm(PATHS, desc="Generating Tasks", total=len(PATHS)):
+    for path in tqdm(PATHS, desc="Generating Tasks", total=len(PATHS), disable=args["silent"]):
         DP.add_task(
             process_file,
             [(path, PRESET, args["format"], args["keep"], args["ignore_size"])],
@@ -192,7 +204,7 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         sys.exit(-1)
     except Exception as e:
-        log(f"An error has occored\n{e}")
+        log(f"An error has occored\n{e}", force=True)
         sys.exit(-1)
     finally:
         log(
